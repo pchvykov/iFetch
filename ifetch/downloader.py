@@ -1,4 +1,5 @@
 import os
+import sys
 import time
 import shutil
 import json
@@ -85,7 +86,16 @@ class DownloadManager:
             raise ValueError("Email is required for authentication")
 
         try:
-            params: Dict[str, Any] = {"apple_id": self.email.strip(), "password": None}
+            # Password resolution order: ICLOUD_PASSWORD env var -> hidden prompt
+            # (interactive TTY only; in-memory, never persisted) -> None, which
+            # lets pyicloud fall back to the Keychain. The isatty guard avoids
+            # blocking on a prompt in non-interactive/automated runs (and tests).
+            password = os.environ.get('ICLOUD_PASSWORD')
+            if not password and sys.stdin.isatty():
+                import getpass
+                entered = getpass.getpass(f"iCloud password for {self.email} (not stored): ")
+                password = entered or None
+            params: Dict[str, Any] = {"apple_id": self.email.strip(), "password": password}
             if os.environ.get('ICLOUD_CHINA', '').lower() == 'true':
                 params["china_mainland"] = True
 
